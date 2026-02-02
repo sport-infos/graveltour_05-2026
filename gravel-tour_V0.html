@@ -1,0 +1,539 @@
+
+                        <!DOCTYPE html>
+                        <html lang="en">
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+							<style>
+								body {
+									background-color: white; /* Ensure the iframe has a white background */
+								}
+
+								
+							</style>
+                        </head>
+                        <body>
+                            <!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tessin Gravel Dashboard – Multi-Overlay Vergleich (A1 & A3)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Leaflet für Karte -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Chart.js für Höhenvergleich -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#fff; --fg:#222; --muted:#666; --accent:#0a6; }
+  body { margin:0; font-family:system-ui, Arial, sans-serif; color:var(--fg); background:var(--bg); }
+  header { padding:12px 18px; border-bottom:1px solid #e5e5e5; }
+  header h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:var(--muted); font-size:13px; }
+  .wrap { display:grid; grid-template-columns: 360px 1fr; height: calc(100vh - 56px); }
+  .side { border-right:1px solid #eaeaea; padding:12px; overflow:auto; }
+  .side h2 { font-size:16px; margin:6px 0; }
+  .group { margin-bottom:12px; }
+  .kv { display:grid; grid-template-columns: 120px 1fr; gap:4px 8px; font-size:13px; }
+  .kv div { padding:2px 0; }
+  .links a { display:block; margin:3px 0; color:#0645AD; text-decoration:none; font-size:13px; }
+  .links a:hover { text-decoration:underline; }
+  .toggles label { display:block; margin:4px 0; font-size:13px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .actions button, .actions a { padding:6px 10px; cursor:pointer; border-radius:6px; border:1px solid #ddd; background:#fafafa; font-size:13px; text-decoration:none; color:#222; }
+  #map { width:100%; height:58%; }
+  #chartWrap { width:100%; height:42%; border-top:1px solid #eaeaea; padding:6px; box-sizing:border-box; }
+  #elevChart { width:100%; height:100%; }
+  .small { color:#666; font-size:12px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; }
+  .legend .item { display:flex; align-items:center; gap:6px; }
+  .swatch { width:14px; height:14px; border-radius:3px; border:1px solid #ccc; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tessin Gravel Dashboard – Multi-Overlay</h1>
+  <p>Zeitraum: 14.–17.05.2026 · Gravel/Asphalt ~70/30 · max. ~1’600 hm/Tag · Mehrfach-Overlay, Höhenvergleich, POIs</p>
+</header>
+
+<div class="wrap">
+  <aside class="side">
+    <div class="group">
+      <h2>Einzel-Etappe (Details & POIs)</h2>
+      <label for="routeSelect">Route wählen:</label>
+      <select id="routeSelect">
+        <option value="A1">Route A1</option>
+        <option value="A3">Route A3</option>
+      </select>
+      <label for="daySelect">Etappe wählen:</label>
+      <select id="daySelect"></select>
+      <div class="kv" id="metrics">
+        <div>Distanz</div><div id="dist">–</div>
+        <div>Höhenmeter</div><div id="elevGain">–</div>
+        <div>Max. Steigung</div><div id="maxGrad">–</div>
+        <div>Zeit (Schätzung)</div><div id="time">–</div>
+        <div>Gravel/Asphalt</div><div>≈ 70% / 30%</div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>POIs ein-/ausblenden (für gewählte Etappe)</h2>
+      <div class="toggles">
+        <label><input type="checkbox" id="toggleAcco" checked> Unterkünfte</label>
+        <label><input type="checkbox" id="toggleWater" checked> Wasser/Brunnen</label>
+        <label><input type="checkbox" id="toggleFood" checked> Verpflegung</label>
+        <label><input type="checkbox" id="toggleRest" checked> Pausenplätze</label>
+      </div>
+      <div id="accoBox" class="small"></div>
+    </div>
+
+    <div class="group">
+      <h2>Mehrfach-Overlay Auswahl</h2>
+      <div id="overlayList" class="small">
+        <!-- Checkboxes pro Etappe werden hier generiert -->
+      </div>
+      <div class="actions">
+        <button id="btnLoadOverlays">Ausgewählte laden</button>
+        <button id="btnClearOverlays">Overlays entfernen</button>
+        <button id="btnFitOverlays">Auf Overlays zoomen</button>
+        <button id="btnPrint">Als PDF speichern</button>
+      </div>
+      <div class="legend" id="legend">
+        <!-- Farblegende -->
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Vergleich (geladene Overlays)</h2>
+      <div class="kv" id="compareBox">
+        <!-- Dynamische Liste: Trackname · Distanz · HM · max% · Zeit -->
+      </div>
+      <div class="kv">
+        <div>Summe Distanz</div><div id="sumDist">–</div>
+        <div>Summe Höhenmeter</div><div id="sumElev">–</div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Links</h2>
+      <div class="links" id="linksBox"></div>
+    </div>
+
+    <div class="group small">
+      Hinweis: Höhenkurven basieren auf den GPX-Höhendaten. Für exakte HM/Steigungen empfehle ich die finalen GPX (mit SRTM verfeinert).
+    </div>
+  </aside>
+
+  <main>
+    <div id="map"></div>
+    <div id="chartWrap"><canvas id="elevChart"></canvas></div>
+  </main>
+</div>
+
+<footer style="padding:6px 18px; font-size:12px; color:#666; border-top:1px solid #eaeaea;">
+  Route A1: Bellinzona → Locarno → Biasca → Bellinzona → Monte Ceneri · Route A3: Ascona → Cevio → Lavizzara → Locarno → Centovalli → Ascona
+</footer>
+
+<script>
+/* === Datenbasis wie zuvor (sauber nachgerechnet) === */
+const routes = {
+  A1: {
+    name: "Route A1",
+    colorBase: "#2c7", // Grundfarbe für Legende
+    days: [
+      { id:"A1_T1", name:"A1 · Tag 1: Bellinzona → Locarno", gpx:"gpx/A1_T1.gpx", distance_km:45, elev_m:550, max_grad:"≈ 12%", time_h:"2.5–3.5 h",
+        google:"https://www.google.com/maps/dir/Bellinzona/Locarno/",
+        acco:{ name:"Locarno Youth Hostel", link:"https://www.youthhostel.ch/de/hostels/locarno", phone:"lokal/TBD · Zentrale: +41 44 360 14 14", checkin:"typisch 16:00–22:00", coords:[46.1672,8.7894] },
+        pois:{ acco:[{name:"Locarno Youth Hostel",coords:[46.1672,8.7894],link:"https://www.youthhostel.ch/de/hostels/locarno"}],
+               water:[{name:"Piazza Grande Brunnen",coords:[46.1705,8.7954]}],
+               food:[{name:"Supermarkt Muralto",coords:[46.1723,8.8030]}],
+               rest:[{name:"Parco delle Camelie",coords:[46.1636,8.7816]}] }
+      },
+      { id:"A1_T2", name:"A1 · Tag 2: Locarno → Verzasca → Biasca", gpx:"gpx/A1_T2.gpx", distance_km:90, elev_m:1100, max_grad:"≈ 14%", time_h:"5.5–7.5 h",
+        google:"https://www.google.com/maps/dir/Locarno/Vogorno/Lavertezzo/Gordola/Biasca/",
+        acco:{ name:"Albergo al Giardinetto (Biasca)", link:"https://www.algiardinetto.ch", phone:"TBD", checkin:"typisch 14:00–22:00", coords:[46.3538,8.9665] },
+        pois:{ acco:[{name:"Albergo al Giardinetto",coords:[46.3538,8.9665],link:"https://www.algiardinetto.ch"}],
+               water:[{name:"Lavertezzo Brunnen",coords:[46.2598,8.8583]},{name:"Biasca Brunnen Piazza",coords:[46.3546,8.9668]}],
+               food:[{name:"Coop Biasca",coords:[46.3539,8.9695]}],
+               rest:[{name:"Verzasca Uferplatz",coords:[46.2050,8.8440]}] }
+      },
+      { id:"A1_T3", name:"A1 · Tag 3: Biasca → Airolo → Faido → Bellinzona", gpx:"gpx/A1_T3.gpx", distance_km:95, elev_m:1450, max_grad:"≈ 13%", time_h:"6–8 h",
+        google:"https://www.google.com/maps/dir/Biasca/Airolo/Faido/Bellinzona/",
+        acco:{ name:"Bellinzona Youth Hostel", link:"https://www.youthhostel.ch/de/hostels/bellinzona", phone:"lokal/TBD · Zentrale: +41 44 360 14 14", checkin:"typisch 16:00–22:00", coords:[46.1970,9.0270] },
+        pois:{ acco:[{name:"Bellinzona Youth Hostel",coords:[46.1970,9.0270],link:"https://www.youthhostel.ch/de/hostels/bellinzona"}],
+               water:[{name:"Airolo Brunnen",coords:[46.4789,8.6225]},{name:"Faido Brunnen",coords:[46.4809,8.8009]}],
+               food:[{name:"Coop Faido",coords:[46.4808,8.8022]},{name:"Denner Bellinzona",coords:[46.1975,9.0202]}],
+               rest:[{name:"Ticino-Ufer Bänke",coords:[46.2250,9.0100]}] }
+      },
+      { id:"A1_T4", name:"A1 · Tag 4: Bellinzona ↔ Monte Ceneri", gpx:"gpx/A1_T4.gpx", distance_km:40, elev_m:700, max_grad:"≈ 12%", time_h:"2.5–3.5 h",
+        google:"https://www.google.com/maps/dir/Bellinzona/Rivera,+Monteceneri/Bellinzona/",
+        acco:null,
+        pois:{ acco:[], water:[{name:"Rivera Brunnen",coords:[46.1278,8.9292]}], food:[{name:"Denner Rivera",coords:[46.1285,8.9270]}], rest:[{name:"Ceneri Aussichtspunkt",coords:[46.1055,8.9110]}] }
+      }
+    ]
+  },
+  A3: {
+    name: "Route A3",
+    colorBase: "#07a",
+    days: [
+      { id:"A3_T1", name:"A3 · Tag 1: Ascona → Cevio", gpx:"gpx/A3_T1.gpx", distance_km:50, elev_m:750, max_grad:"≈ 12%", time_h:"3–4.5 h",
+        google:"https://www.google.com/maps/dir/Ascona/Cevio/",
+        acco:{ name:"Cevio – Pension (bitte bestätigen)", link:"#", phone:"TBD", checkin:"typisch 14:00–20:00", coords:[46.3132,8.6035] },
+        pois:{ acco:[{name:"Cevio – Pension",coords:[46.3132,8.6035],link:"#"}],
+               water:[{name:"Ponte Brolla Brunnen",coords:[46.1969,8.7465]},{name:"Cevio Brunnen",coords:[46.3128,8.6038]}],
+               food:[{name:"Bäckerei Avegno",coords:[46.2290,8.6820]}],
+               rest:[{name:"Maggia-Uferplatz",coords:[46.2050,8.7300]}] }
+      },
+      { id:"A3_T2", name:"A3 · Tag 2: Cevio → Lavizzara → Locarno", gpx:"gpx/A3_T2.gpx", distance_km:90, elev_m:1250, max_grad:"≈ 14%", time_h:"6–8 h",
+        google:"https://www.google.com/maps/dir/Cevio/Peccia/Prato+Sornico/Cevio/Locarno/",
+        acco:{ name:"Locarno Youth Hostel", link:"https://www.youthhostel.ch/de/hostels/locarno", phone:"lokal/TBD · Zentrale: +41 44 360 14 14", checkin:"typisch 16:00–22:00", coords:[46.1672,8.7894] },
+        pois:{ acco:[{name:"Locarno Youth Hostel",coords:[46.1672,8.7894],link:"https://www.youthhostel.ch/de/hostels/locarno"}],
+               water:[{name:"Prato Sornico Brunnen",coords:[46.4208,8.5792]},{name:"Ponte Brolla Wasserstelle",coords:[46.1970,8.7460]}],
+               food:[{name:"Mini-Markt Cevio",coords:[46.3130,8.6030]},{name:"Supermarkt Muralto",coords:[46.1723,8.8030]}],
+               rest:[{name:"Maggia-Delta Picknick",coords:[46.2050,8.7300]}] }
+      },
+      { id:"A3_T3", name:"A3 · Tag 3: Locarno → Centovalli → Ascona", gpx:"gpx/A3_T3.gpx", distance_km:90, elev_m:1350, max_grad:"≈ 13%", time_h:"6–8 h",
+        google:"https://www.google.com/maps/dir/Locarno/Intragna/Camedo/Brissago/Ascona/",
+        acco:{ name:"Ascona – B&B (bitte bestätigen)", link:"#", phone:"TBD", checkin:"typisch 14:00–20:00", coords:[46.1592,8.7735] },
+        pois:{ acco:[{name:"Ascona – B&B",coords:[46.1592,8.7735],link:"#"}],
+               water:[{name:"Brunnen Intragna",coords:[46.1736,8.6902]}],
+               food:[{name:"Grotto Intragna",coords:[46.1738,8.6895]}],
+               rest:[{name:"Losone Picknickplatz",coords:[46.1735,8.7435]}] }
+      },
+      { id:"A3_T4", name:"A3 · Tag 4: Ascona Morgenrunde", gpx:"gpx/A3_T4.gpx", distance_km:42, elev_m:320, max_grad:"≈ 10%", time_h:"2–3 h",
+        google:"https://www.google.com/maps/dir/Ascona/Losone/Tegna/Ascona/",
+        acco:null,
+        pois:{ acco:[], water:[{name:"Ponte Brolla Brunnen",coords:[46.1969,8.7465]}], food:[{name:"Bäckerei Ascona",coords:[46.1602,8.7745]}], rest:[{name:"Maggia-Delta Wiese",coords:[46.1662,8.7640]}] }
+      }
+    ]
+  }
+};
+
+/* === Leaflet-Karte === */
+const map = L.map('map').setView([46.2, 8.8], 10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+const poiGroups = { acco:L.layerGroup().addTo(map), water:L.layerGroup().addTo(map), food:L.layerGroup().addTo(map), rest:L.layerGroup().addTo(map) };
+let currentDayPolyline = null;
+
+/* === Chart.js Setup === */
+const ctx = document.getElementById('elevChart');
+const elevChart = new Chart(ctx, {
+  type: 'line',
+  data: { datasets: [] },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: { x: { type: 'linear', title: { text:'Distanz (km)', display:true } },
+              y: { title: { text:'Höhe (m)', display:true } } },
+    plugins: { legend: { display: true } },
+    elements: { line: { tension: 0.2 } }
+  }
+});
+
+/* === UI-Elemente === */
+const routeSelect = document.getElementById('routeSelect');
+const daySelect = document.getElementById('daySelect');
+const metrics = { dist: document.getElementById('dist'), elevGain: document.getElementById('elevGain'), maxGrad: document.getElementById('maxGrad'), time: document.getElementById('time') };
+const toggles = { acco:document.getElementById('toggleAcco'), water:document.getElementById('toggleWater'), food:document.getElementById('toggleFood'), rest:document.getElementById('toggleRest') };
+const accoBox = document.getElementById('accoBox');
+const linksBox = document.getElementById('linksBox');
+const overlayList = document.getElementById('overlayList');
+const btnLoadOverlays = document.getElementById('btnLoadOverlays');
+const btnClearOverlays = document.getElementById('btnClearOverlays');
+const btnFitOverlays = document.getElementById('btnFitOverlays');
+const legendBox = document.getElementById('legend');
+const compareBox = document.getElementById('compareBox');
+const sumDistEl = document.getElementById('sumDist');
+const sumElevEl = document.getElementById('sumElev');
+
+/* === Overlays-Status === */
+const overlays = {}; // key: day.id -> { polyline, points, stats, color, label }
+
+/* === Initialisierung === */
+init();
+function init(){
+  renderDayOptions();
+  renderOverlayCheckboxes();
+  renderLegend();
+  attachEvents();
+  loadSingleDay(); // initial
+}
+
+function renderDayOptions(){
+  const route = routes[routeSelect.value];
+  daySelect.innerHTML = '';
+  route.days.forEach((d, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = d.name;
+    daySelect.appendChild(opt);
+  });
+}
+
+function renderOverlayCheckboxes(){
+  overlayList.innerHTML = '';
+  ['A1','A3'].forEach(rk => {
+    const r = routes[rk];
+    const title = document.createElement('div');
+    title.innerHTML = `<strong>${r.name}</strong>`;
+    overlayList.appendChild(title);
+    r.days.forEach(d => {
+      const id = `chk_${d.id}`;
+      const row = document.createElement('div');
+      row.innerHTML = `<label><input type="checkbox" id="${id}" data-day="${d.id}" data-route="${rk}"> ${d.name}</label>`;
+      overlayList.appendChild(row);
+    });
+  });
+}
+
+function renderLegend(){
+  legendBox.innerHTML = '';
+  const palette = {
+    A1_T1:'#2c7', A1_T2:'#39a66e', A1_T3:'#1e8f59', A1_T4:'#0f6b43',
+    A3_T1:'#07a', A3_T2:'#1a86b3', A3_T3:'#0f6a92', A3_T4:'#084c6b'
+  };
+  Object.keys(palette).forEach(k => {
+    const d = findDayById(k);
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<span class="swatch" style="background:${palette[k]}"></span>${d.name}`;
+    legendBox.appendChild(el);
+  });
+}
+
+/* === Events === */
+function attachEvents(){
+  routeSelect.addEventListener('change', () => { renderDayOptions(); loadSingleDay(); });
+  daySelect.addEventListener('change', loadSingleDay);
+  Object.keys(toggles).forEach(k => toggles[k].addEventListener('change', () => { if (toggles[k].checked) map.addLayer(poiGroups[k]); else map.removeLayer(poiGroups[k]); }));
+  btnLoadOverlays.addEventListener('click', loadSelectedOverlays);
+  btnClearOverlays.addEventListener('click', clearOverlays);
+  btnFitOverlays.addEventListener('click', fitOverlays);
+}
+
+/* === Helper === */
+function findDay(routeKey, idx){ return routes[routeKey].days[idx]; }
+function findDayById(dayId){
+  const rk = dayId.startsWith('A1') ? 'A1' : 'A3';
+  return routes[rk].days.find(d => d.id === dayId);
+}
+function haversine(lat1, lon1, lat2, lon2){
+  const R = 6371e3; const toRad = x => x*Math.PI/180;
+  const dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R*c; // in meters
+}
+function computeStats(points){
+  let dist = 0, gain = 0;
+  let maxSlopePct = 0;
+  // Sliding window ~200 m für stabile Steigungs-Schätzung
+  let windowStart = 0, windowDist = 0, windowElevDelta = 0;
+  for (let i=1;i<points.length;i++){
+    const p1 = points[i-1], p2 = points[i];
+    const d = haversine(p1.lat, p1.lon, p2.lat, p2.lon);
+    dist += d;
+    const de = (p2.ele||0) - (p1.ele||0);
+    if (de > 0) gain += de;
+    // Window
+    windowDist += d; windowElevDelta += de;
+    while (windowDist > 200 && windowStart < i-1){
+      const ps = points[windowStart], pn = points[windowStart+1];
+      const wd = haversine(ps.lat, ps.lon, pn.lat, pn.lon);
+      const we = (pn.ele||0) - (ps.ele||0);
+      windowDist -= wd; windowElevDelta -= we;
+      windowStart++;
+    }
+    const slopePct = windowDist > 0 ? (windowElevDelta / windowDist) * 100 : 0;
+    if (slopePct > maxSlopePct) maxSlopePct = slopePct;
+  }
+  return { distance_km: dist/1000, elev_m: Math.round(gain), max_pct: Math.round(maxSlopePct*10)/10 };
+}
+
+/* === Einzel-Etappe laden (Details & POIs) === */
+async function loadSingleDay(){
+  const routeKey = routeSelect.value;
+  const day = findDay(routeKey, Number(daySelect.value)||0);
+
+  // Alte Polyline & POIs löschen
+  if (currentDayPolyline){ map.removeLayer(currentDayPolyline); currentDayPolyline = null; }
+  Object.values(poiGroups).forEach(g => g.clearLayers());
+
+  // GPX laden & polyline erstellen
+  try {
+    const res = await fetch(day.gpx);
+    const text = await res.text();
+    const pts = parseGPX(text);
+    const latlngs = pts.map(p => [p.lat, p.lon]);
+    currentDayPolyline = L.polyline(latlngs, { color: '#444', weight: 4, opacity: 0.8 }).addTo(map);
+    map.fitBounds(currentDayPolyline.getBounds(), { padding:[20,20] });
+
+    // Stats aus GPX berechnen (falls Ele-Daten vorhanden), sonst Fallback
+    const stats = computeStats(pts);
+    metrics.dist.textContent = (stats.distance_km ? stats.distance_km.toFixed(1) : day.distance_km.toFixed(1)) + " km";
+    metrics.elevGain.textContent = "≈ " + (stats.elev_m || day.elev_m) + " m";
+    metrics.maxGrad.textContent = stats.max_pct ? ("≈ " + stats.max_pct + "%") : day.max_grad;
+    metrics.time.textContent = day.time_h;
+
+    // Chart: Einzel-Dataset (hellgrau)
+    const ds = {
+      label: day.name,
+      data: pts.map((p, i, arr) => ({ x: cumulativeDist(arr, i), y: p.ele||0 })),
+      borderColor: '#888', backgroundColor: 'rgba(136,136,136,0.1)', pointRadius: 0
+    };
+    elevChart.data.datasets = [ds];
+    elevChart.update();
+  } catch(e){
+    console.warn("SingleDay GPX laden fehlgeschlagen:", e);
+    // Fallback: nur Metriken laut Datenbasis
+    metrics.dist.textContent = day.distance_km + " km";
+    metrics.elevGain.textContent = "≈ " + day.elev_m + " m";
+    metrics.maxGrad.textContent = day.max_grad;
+    metrics.time.textContent = day.time_h;
+  }
+
+  // POIs setzen
+  addPOIs(day.pois);
+  // Links
+  linksBox.innerHTML = '';
+  const l1 = document.createElement('a'); l1.href = day.google; l1.target = "_blank"; l1.textContent = "Google Maps – Tagesroute";
+  linksBox.appendChild(l1);
+  if (day.acco){ const l2 = document.createElement('a'); l2.href = day.acco.link; l2.target = "_blank"; l2.textContent = "Unterkunft-Link"; linksBox.appendChild(l2); }
+  // Unterkunft-Box
+  if (day.acco){
+    accoBox.innerHTML = `<strong>${day.acco.name}</strong><br>Check-in: ${day.acco.checkin}<br>Tel.: ${day.acco.phone}<br><a href="${day.acco.link}" target="_blank">${day.acco.link}</a>`;
+  } else {
+    accoBox.innerHTML = `<span class="small">Keine Unterkunft nötig.</span>`;
+  }
+}
+
+function addPOIs(pois){
+  const add = (groupKey, pts) => pts.forEach(p => L.circleMarker(p.coords, { radius:6, color:'#333', fillColor:'#fff', fillOpacity:0.9, weight:2 })
+    .bindPopup(`<strong>${p.name}</strong>${p.link?'<br><a href="'+p.link+'" target="_blank">Link</a>':''}${p.note?'<br>'+p.note:''}`).addTo(poiGroups[groupKey]));
+  if (toggles.acco.checked) add('acco', pois.acco||[]);
+  if (toggles.water.checked) add('water', pois.water||[]);
+  if (toggles.food.checked) add('food', pois.food||[]);
+  if (toggles.rest.checked) add('rest', pois.rest||[]);
+}
+
+/* === Overlays laden & vergleichen === */
+function palette(id){
+  const mapColors = { A1_T1:'#2c7', A1_T2:'#39a66e', A1_T3:'#1e8f59', A1_T4:'#0f6b43', A3_T1:'#07a', A3_T2:'#1a86b3', A3_T3:'#0f6a92', A3_T4:'#084c6b' };
+  return mapColors[id] || '#555';
+}
+
+async function loadSelectedOverlays(){
+  // Ermittelt angehakte Checkboxen
+  const chk = overlayList.querySelectorAll('input[type=checkbox]');
+  const selected = Array.from(chk).filter(c => c.checked).map(c => c.getAttribute('data-day'));
+  // Lade jede GPX und füge Overlay & Chart-Dataset hinzu
+  elevChart.data.datasets = []; // reset chart
+  clearOverlays(true); // true = nur Map-Overlays löschen, Stats/Checks bleiben gleich
+  let bounds = null;
+  for (const id of selected){
+    const day = findDayById(id);
+    try {
+      const res = await fetch(day.gpx);
+      const text = await res.text();
+      const pts = parseGPX(text);
+      const latlngs = pts.map(p => [p.lat, p.lon]);
+      const color = palette(id);
+      const poly = L.polyline(latlngs, { color, weight: 4, opacity: 0.85 }).addTo(map);
+      overlays[id] = { polyline: poly, points: pts, stats: computeStats(pts), color, label: day.name };
+      // Chart Dataset
+      elevChart.data.datasets.push({
+        label: day.name,
+        data: pts.map((p, i, arr) => ({ x: cumulativeDist(arr, i), y: p.ele||0 })),
+        borderColor: color, backgroundColor: hexToRGBA(color, 0.14), pointRadius: 0
+      });
+      // Bounds erweitern
+      const b = poly.getBounds();
+      bounds = bounds ? bounds.extend(b) : b;
+    } catch(e){
+      console.warn("Overlay GPX laden fehlgeschlagen:", id, e);
+      // Fallback: Kein Dataset, aber du kannst dennoch Basiszahlen anzeigen
+    }
+  }
+  elevChart.update();
+  if (bounds) map.fitBounds(bounds, { padding:[20,20] });
+  renderCompareStats();
+}
+
+function renderCompareStats(){
+  compareBox.innerHTML = '';
+  let sumDist = 0, sumElev = 0;
+  Object.keys(overlays).forEach(id => {
+    const o = overlays[id], d = findDayById(id);
+    const dist = o?.stats?.distance_km || d.distance_km;
+    const elev = o?.stats?.elev_m || d.elev_m;
+    const maxp = o?.stats?.max_pct ? ("≈ " + o.stats.max_pct + "%") : d.max_grad;
+    sumDist += dist; sumElev += elev;
+    const row = document.createElement('div');
+    row.className = 'kv';
+    row.innerHTML = `<div style="grid-column:1/-1; font-weight:600; color:${o.color}">${d.name}</div>
+                     <div>Distanz</div><div>${dist.toFixed(1)} km</div>
+                     <div>Höhenmeter</div><div>≈ ${Math.round(elev)} m</div>
+                     <div>Max. Steigung</div><div>${maxp}</div>
+                     <div>Zeit (Schätzung)</div><div>${d.time_h}</div>`;
+    compareBox.appendChild(row);
+  });
+  sumDistEl.textContent = sumDist > 0 ? sumDist.toFixed(1) + " km" : "–";
+  sumElevEl.textContent = sumElev > 0 ? "≈ " + Math.round(sumElev) + " m" : "–";
+}
+
+function clearOverlays(keepChecks=false){
+  // Polylines entfernen
+  Object.values(overlays).forEach(o => map.removeLayer(o.polyline));
+  for (const k of Object.keys(overlays)) delete overlays[k];
+  // Chart löschen
+  elevChart.data.datasets = [];
+  elevChart.update();
+  // Vergleich zurücksetzen
+  compareBox.innerHTML = '';
+  sumDistEl.textContent = "–"; sumElevEl.textContent = "–";
+  // Checks optional zurücksetzen
+  if (!keepChecks){
+    overlayList.querySelectorAll('input[type=checkbox]').forEach(c => c.checked = false);
+  }
+}
+
+function fitOverlays(){
+  let bounds = null;
+  Object.values(overlays).forEach(o => {
+    const b = o.polyline.getBounds();
+    bounds = bounds ? bounds.extend(b) : b;
+  });
+  if (bounds) map.fitBounds(bounds, { padding:[20,20] });
+}
+
+/* === GPX-Parsing & Utility === */
+function parseGPX(gpxText){
+  const xml = new DOMParser().parseFromString(gpxText, 'application/xml');
+  const pts = Array.from(xml.querySelectorAll('trkpt')).map(p => ({
+    lat: parseFloat(p.getAttribute('lat')),
+    lon: parseFloat(p.getAttribute('lon')),
+    ele: parseFloat(p.querySelector('ele')?.textContent || '0')
+  })).filter(p => !isNaN(p.lat) && !isNaN(p.lon));
+  return pts;
+}
+function cumulativeDist(arr, idx){
+  let d = 0;
+  for (let i=1;i<=idx;i++){
+    d += haversine(arr[i-1].lat, arr[i-1].lon, arr[i].lat, arr[i].lon);
+  }
+  return d/1000;
+}
+function hexToRGBA(hex, alpha){
+  const c = hex.replace('#','');
+  const bigint = parseInt(c, 16);
+  const r = (bigint >> 16) & 255, g = (bigint >> 8) & 255, b = bigint & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+</script>
+</body>
+</html>
+
+							<script>
+                            	
+							</script>
+                        </body>
+                        </html>
+                    
